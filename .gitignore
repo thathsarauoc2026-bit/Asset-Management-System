@@ -1,0 +1,22 @@
+# Python / MkDocs
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+site/
+
+# Environment and secrets
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+id_rsa
+id_ed25519
+
+# Backups and database exports
+*.sql
+*.sql.gz
+*.dump
+*.bak
+backups/

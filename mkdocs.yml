@@ -1,0 +1,24 @@
+site_name: NWSDB Asset Management System
+site_description: Technical documentation for the NWSDB Electronic Section asset management implementation.
+site_author: Asset Management System Project Team
+repo_url: https://github.com/thathsarauoc2026-bit/Asset-Management-System
+repo_name: Asset-Management-System
+edit_uri: edit/main/docs/
+
+theme:
+  name: material
+  features:
+    - navigation.sections
+    - navigation.top
+    - search.highlight
+    - content.code.copy
+
+nav:
+  - Home: index.md
+  - Project Overview: project-overview.md
+
+markdown_extensions:
+  - admonition
+  - attr_list
+  - pymdownx.details
+  - pymdownx.superfences

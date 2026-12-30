@@ -1,0 +1,73 @@
+name: Production Deployment (Approval Required)
+
+on:
+  workflow_dispatch:
+    inputs:
+      confirm_deployment:
+        description: "Confirm that the production backup has been verified and deployment is authorized"
+        required: true
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+jobs:
+  deploy:
+    name: Deploy to NWSDB production server
+    if: inputs.confirm_deployment == true
+    runs-on: ubuntu-latest
+    environment:
+      name: production
+    steps:
+      - name: Validate deployment configuration
+        shell: bash
+        env:
+          PROD_HOST: ${{ secrets.PROD_HOST }}
+          PROD_USER: ${{ secrets.PROD_USER }}
+          PROD_DEPLOY_PATH: ${{ secrets.PROD_DEPLOY_PATH }}
+          PROD_BACKUP_SCRIPT: ${{ secrets.PROD_BACKUP_SCRIPT }}
+          PROD_KNOWN_HOSTS: ${{ secrets.PROD_KNOWN_HOSTS }}
+          PROD_SSH_KEY: ${{ secrets.PROD_SSH_KEY }}
+        run: |
+          set -euo pipefail
+          for name in PROD_HOST PROD_USER PROD_DEPLOY_PATH PROD_BACKUP_SCRIPT PROD_KNOWN_HOSTS PROD_SSH_KEY; do
+            if [[ -z "${!name:-}" ]]; then
+              echo "::error::Missing required GitHub Environment secret: $name"
+              exit 1
+            fi
+          done
+          [[ "$PROD_DEPLOY_PATH" == /* ]] || { echo "::error::PROD_DEPLOY_PATH must be an absolute path"; exit 1; }
+          [[ "$PROD_BACKUP_SCRIPT" == /* ]] || { echo "::error::PROD_BACKUP_SCRIPT must be an absolute path"; exit 1; }
+
+      - name: Configure SSH
+        uses: webfactory/ssh-agent@v0.9.0
+        with:
+          ssh-private-key: ${{ secrets.PROD_SSH_KEY }}
+
+      - name: Install pinned server host key
+        shell: bash
+        env:
+          PROD_KNOWN_HOSTS: ${{ secrets.PROD_KNOWN_HOSTS }}
+        run: |
+          set -euo pipefail
+          mkdir -p ~/.ssh
+          chmod 700 ~/.ssh
+          printf '%s\\n' "$PROD_KNOWN_HOSTS" > ~/.ssh/known_hosts
+          chmod 600 ~/.ssh/known_hosts
+
+      - name: Run server-side backup and deploy
+        shell: bash
+        env:
+          PROD_HOST: ${{ secrets.PROD_HOST }}
+          PROD_USER: ${{ secrets.PROD_USER }}
+          PROD_DEPLOY_PATH: ${{ secrets.PROD_DEPLOY_PATH }}
+          PROD_BACKUP_SCRIPT: ${{ secrets.PROD_BACKUP_SCRIPT }}
+        run: |
+          set -euo pipefail
+          [[ "$PROD_DEPLOY_PATH" =~ ^/[A-Za-z0-9_./-]+$ ]] || { echo "::error::Unsafe deployment path"; exit 1; }
+          [[ "$PROD_BACKUP_SCRIPT" =~ ^/[A-Za-z0-9_./-]+$ ]] || { echo "::error::Unsafe backup script path"; exit 1; }
+          [[ "$PROD_HOST" =~ ^[A-Za-z0-9.-]+$ ]] || { echo "::error::Unsafe host value"; exit 1; }
+          [[ "$PROD_USER" =~ ^[A-Za-z0-9._-]+$ ]] || { echo "::error::Unsafe username"; exit 1; }
+          REMOTE_COMMAND="set -e; test -x '$PROD_BACKUP_SCRIPT'; '$PROD_BACKUP_SCRIPT'; cd '$PROD_DEPLOY_PATH'; docker compose config --quiet; docker compose pull; docker compose up -d --remove-orphans; docker compose ps"
+          ssh -o BatchMode=yes -o StrictHostKeyChecking=yes "$PROD_USER@$PROD_HOST" "$REMOTE_COMMAND"

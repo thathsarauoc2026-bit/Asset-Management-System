@@ -1,0 +1,65 @@
+name: CI - Validate Project
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  markdown:
+    name: Markdown lint
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install markdownlint-cli2
+        run: npm install --global markdownlint-cli2
+      - name: Lint Markdown
+        run: markdownlint-cli2 "**/*.md" "#node_modules"
+
+  documentation:
+    name: Build documentation
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: requirements-docs.txt
+      - name: Install documentation dependencies
+        run: python -m pip install -r requirements-docs.txt
+      - name: Build MkDocs site
+        run: mkdocs build --strict
+
+  docker-compose:
+    name: Validate Docker Compose example (if present)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Validate Compose file
+        shell: bash
+        run: |
+          set -euo pipefail
+          FILE="deployment/docker-compose.example.yml"
+          if [[ -f "$FILE" ]]; then
+            docker compose -f "$FILE" config --quiet
+          else
+            echo "::notice::No deployment/docker-compose.example.yml found; Compose validation skipped."
+          fi
